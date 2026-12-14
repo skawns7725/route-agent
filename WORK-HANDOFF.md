@@ -1,8 +1,7 @@
 Last-Author: Codex
-2026-12-14 · 자동 경로 비교와 모바일 모의주행
+2026-12-14 · 3D 모의주행과 목적지 안내
 
-- main 0e8e0b0 기준. routing.js와 app.js에서 장소 확정 시 350ms 후 자동 비교한다. 수동 제출·입력 변경·주행 시작 시 예약과 이전 응답을 무효화한다. 프리셋과 GPS 출발지 보정은 기존 조회를 재사용한다.
-- map-view.js는 같은 좌표열을 제외한 대안 최대 3개를 선택 경로 아래에 그리고 주행 중 숨긴다. map-view.test.mjs에서 교체와 복원을 검증한다.
-- app.js, map.css에서 모의주행 조작을 주행 화면으로 옮김. simulation.js와 simulation.test.mjs에서 예시 경로를 기본 40km/h로 계산. next-signal.mjs는 잘못된 교차로 응답을 한국어로 안내한다.
-- node --test 54개 통과. mobile-check.cjs는 Playwright Chromium Pixel 7과 WebKit iPhone 14 프로필에서 모의 SDK·장소·경로로 요청 취소, 경로 선택, 배속과 도착을 확인했다. 오프라인 용운동 → 충남대는 가상 시계로 완료했다.
-- 다음 검증은 실제 카카오 SDK의 선 터치·핀치와 GPS 출발지 교정·이탈 재탐색이다. 기기 및 실시간 신호 미검증. 실제 신호 아이콘 작업과 docs/CODESPACES_RECOVERY.md 운영 이슈는 별도 유지. main 병합·배포 제외.
+- drive-view.mjs가 선택한 경로 좌표를 원근 투영한다. 건물·차선·가로등은 가상 배경이다. app.js, map.css, serve.cjs에서 3D 모의주행, 2D 전환, 목적지·잔여 거리·미니 경로·도착 핀을 연결했다. GPS 주행은 기존 지도 유지.
+- simulation.js에서 재생 위치를 조절하고 정차 중에는 경로 진행을 고정한다. drive-view.test.mjs, simulation.test.mjs, mobile-check.cjs로 화면 전환, 시간 및 거리, 도착과 재개를 확인했다.
+- node --test 57개 통과. Playwright Chromium Pixel 7, WebKit iPhone 14 환경에서 모의 API와 오프라인 예시로 확인했다. 데스크톱과 모바일 가로·세로 화면도 확인했다. 실제 GPS·SDK·실기기 미검증.
+- 다음 검증은 실제 카카오 SDK의 선 터치·핀치와 GPS 출발지 교정·이탈 재탐색이다. 실제 신호 아이콘 작업과 docs/CODESPACES_RECOVERY.md 운영 이슈는 별도 유지. main 병합·배포 제외.

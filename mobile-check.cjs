@@ -131,6 +131,11 @@ async function run(engine,device,origin){
     await page.reload();
     await page.locator('[data-panel="simulation"]').tap();
     await page.locator('#playExample').tap();
+    assert.equal(await page.textContent('.drive-goal strong'),'충남대');
+    assert.ok(await page.locator('.drive-landscape').isVisible());
+    await page.locator('.drive-banner button').tap();
+    assert.ok(!await page.locator('.drive-landscape').isVisible());
+    await page.locator('.drive-banner button').tap();
     await page.locator('[data-rate="8"]').tap();
     await page.clock.fastForward(36000);
     await page.waitForFunction(()=>document.querySelector('#playbackProgress').value>.25);
@@ -139,7 +144,18 @@ async function run(engine,device,origin){
     await page.clock.fastForward(130000);
     await page.waitForFunction(()=>document.querySelector('#playbackProgress').value===1);
     assert.match(await page.textContent('#playbackState'),/도착/);
+    assert.equal(await page.textContent('.drive-goal span'),'목적지 도착');
     await capture('offline-arrival');
+    await page.locator('#playbackSeek').focus();
+    await page.keyboard.press('Home');
+    await page.waitForFunction(()=>document.querySelector('#playbackProgress').value===0);
+    assert.equal(await page.textContent('[data-navigation-speed]'),'0');
+    assert.ok(await page.locator('#playbackToggle').isVisible());
+    await page.locator('#playbackToggle').tap();
+    await page.clock.fastForward(1500);
+    assert.ok(await page.locator('#playbackProgress').evaluate(el=>el.value>0));
+    await page.locator('[data-navigation-exit]').tap();
+    assert.ok(!await page.locator('.drive-banner').isVisible());
     assert.deepEqual(errors,[]);
     console.log(device,browser.version(),'PASS',calls,'comparisons, simulation reached arrival');
   } catch(e) {

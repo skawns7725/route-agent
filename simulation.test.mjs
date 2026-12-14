@@ -11,6 +11,19 @@ test('example speed stays realistic regardless of playback rate', () => {
 
 const points = [{lat:36.33,lng:127.40}, {lat:36.33,lng:127.42}, {lat:36.33,lng:127.46}];
 
+test('seeking respects pauses, speed and bounds',()=>{
+  const clock=createPlaybackClock(120);
+  clock.play(0);
+  clock.setRate(4,500);
+  clock.seek(80,1000);
+  assert.equal(clock.reading(2000),84);
+  clock.pause(2000);
+  clock.seek(-5,3000);
+  assert.equal(clock.reading(5000),0);
+  clock.seek(180,6000);
+  assert.equal(clock.reading(6000),120);
+});
+
 test('a test intersection holds the vehicle at a fixed point until green', () => {
   const drive = createDrive({points,durationSeconds:100});
   const first = drive.checkpoints[0];
@@ -20,6 +33,8 @@ test('a test intersection holds the vehicle at a fixed point until green', () =>
   assert.equal(stopped.stage,'waiting');
   assert.equal(stopped.waitSeconds,7);
   assert.deepEqual(stopped.position,sampleDrive(drive,30).position);
+  assert.equal(stopped.distanceProgress,sampleDrive(drive,30).distanceProgress);
+  assert.ok(Math.abs(stopped.distanceProgress-0.18)<1e-9);
   assert.equal(stopped.stops[0].state,'red');
 
   const moving = sampleDrive(drive,32);

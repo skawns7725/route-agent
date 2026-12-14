@@ -1,4 +1,5 @@
 import {createMap} from './map-view.js';
+import {initDriveView} from './drive-view.mjs';
 import {initRouting} from './routing.js';
 import {initSignals} from './signals.js';
 import {exampleRoute, initSimulation} from './simulation.js';
@@ -102,6 +103,7 @@ navigationScreen.innerHTML = `
     <button type="button" data-navigation-exit>주행 종료</button>
   </div>`;
 workspace.append(navigationScreen);
+const driveView = initDriveView(navigationScreen,map);
 const navigationCards = navigationScreen.querySelector('[data-navigation-cards]');
 const navigationSource = navigationScreen.querySelector('[data-navigation-source]');
 const navigationSpeed = navigationScreen.querySelector('[data-navigation-speed]');
@@ -194,7 +196,10 @@ const guide = initNavigationGuide({
 const navigation = {
   ...guide,
   start(owner,route) {
-    if (owner === 'simulation') simulationDrive = route;
+    if (owner === 'simulation') {
+      simulationDrive = route;
+      driveView.start(route);
+    }
     const exampleLimit = owner === 'simulation' ? route.exampleSpeedLimit : null;
     navigationLimit.textContent = exampleLimit ?? '—';
     navigationLimitLabel.textContent = exampleLimit ? '예시 제한속도' : '제한속도 정보 없음';
@@ -204,20 +209,25 @@ const navigation = {
     if (owner === 'simulation' && navigationOwner === owner && simulationDrive) {
       const {elapsed, arrived} = options;
       const waiting = simulationDrive.checkpoints.some(stop=>elapsed >= stop.arrival && elapsed < stop.departure);
-      showSpeed(arrived || waiting ? 0 : simulationDrive.distanceMeters / simulationDrive.movingSeconds);
+      driveView.update(progress,waiting,arrived,options.paused);
+      showSpeed(arrived || waiting || options.paused ? 0 : simulationDrive.distanceMeters / simulationDrive.movingSeconds);
     }
     guide.update(owner,progress,options);
   },
   stop(owner) {
     guide.stop(owner);
-    if (owner === 'simulation') simulationDrive = null;
+    if (owner === 'simulation') {
+      simulationDrive = null;
+      driveView.stop();
+    }
     if (navigationOwner === owner) setNavigationMode(null);
   }
 };
-const simulation = initSimulation({map,openPanel,nextSignal,navigation});
+const simulation = initSimulation({map,openPanel,nextSignal,navigation,showPosition:driveView.showPosition});
 // Navigation mode hides the original playback dock. Keep its existing handlers.
 const simulationControls = navigationScreen.querySelector('.simulation-controls');
 simulationControls.append(el('playbackToggle'),el('playbackRestart'),playback.querySelector('.playback-speeds'));
+simulationControls.before(el('playbackSeek'));
 const driving = initDriving({
   map,openPanel,nextSignal,navigation,onSpeed:showSpeed,
   prepareDeparture:()=>routing.prepareDeparture(),

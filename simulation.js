@@ -102,7 +102,8 @@ export function sampleDrive(drive, time) {
   return {
     elapsed, stage, currentStop, greenDeparture, waitSeconds, waits, stops,
     position:stage==='arrived'?drive.points.at(-1):stationaryPosition||positionAt(drive.path,meters),
-    progress:elapsed/drive.totalSeconds
+    progress:elapsed/drive.totalSeconds,
+    distanceProgress:stage==='arrived'?1:Math.min(1,meters/drive.path.at(-1).meters)
   };
 }
 
@@ -119,6 +120,11 @@ export function createPlaybackClock(duration) {
     reading,
     play(now) {if (started===null && elapsed<duration) started = now;},
     pause(now) {elapsed = reading(now); started = null;},
+    seek(seconds,now) {
+      if (!Number.isFinite(seconds)) return;
+      elapsed = Math.min(duration,Math.max(0,seconds));
+      if (started!==null) started=now;
+    },
     setRate(nextRate, now) {
       const playing = started!==null;
       elapsed = reading(now);
@@ -135,7 +141,7 @@ function formatTime(seconds) {
   return minutes ? minutes+'분 '+rounded%60+'초' : rounded+'초';
 }
 
-export function initSimulation({map,openPanel,nextSignal,navigation}) {
+export function initSimulation({map,openPanel,nextSignal,navigation,showPosition=value=>map.setSimulation(value)}) {
   const content = document.getElementById('simulationContent');
   const dock = document.getElementById('playback');
   content.innerHTML = `
@@ -163,6 +169,7 @@ export function initSimulation({map,openPanel,nextSignal,navigation}) {
       </div>
     </div>
     <progress class="playback-progress" id="playbackProgress" aria-label="모의 주행 진행률" max="1" value="0"></progress>
+    <input id="playbackSeek" type="range" min="0" max="1000" value="0" aria-label="모의주행 재생 위치">
     <div class="playback-row">
       <div class="playback-controls">
         <button class="button primary" id="playbackToggle" type="button">일시정지</button>
@@ -185,6 +192,8 @@ export function initSimulation({map,openPanel,nextSignal,navigation}) {
   const elapsedLabel = element('playbackElapsed');
   const waitLabel = element('playbackWait');
   const progress = element('playbackProgress');
+  const seek = element('playbackSeek');
+  let scrubbing=false;
   const toggle = element('playbackToggle');
   const restart = element('playbackRestart');
   const speedButtons = [...dock.querySelectorAll('[data-rate]')];
@@ -206,19 +215,23 @@ export function initSimulation({map,openPanel,nextSignal,navigation}) {
     if (!drive) return;
     const snapshot = sampleDrive(drive,clock.reading(now));
     const arrived = snapshot.stage==='arrived';
-    navigation.update('simulation',snapshot.progress,{
-      seconds:drive.totalSeconds-snapshot.elapsed,arrived,announce:!offlineRun && clock.playing,elapsed:snapshot.elapsed
+    navigation.update('simulation',snapshot.distanceProgress,{
+      seconds:drive.totalSeconds-snapshot.elapsed,arrived,paused:!clock.playing,announce:!offlineRun && clock.playing,elapsed:snapshot.elapsed
     });
     if (arrived) clock.pause(now);
     if (!offlineRun) {
       if (arrived) nextSignal.stop('simulation');
-      else nextSignal.update('simulation',snapshot.progress * signalRouteLength);
+      else nextSignal.update('simulation',snapshot.distanceProgress * signalRouteLength);
     }
-    map.setSimulation({
+    showPosition({
       points:drive.points, position:snapshot.position, stops:snapshot.stops,
       offline:offlineRun
     });
     progress.value = snapshot.progress;
+    if (!scrubbing) {
+      seek.value = Math.round(snapshot.progress*1000);
+      seek.setAttribute('aria-valuetext',formatTime(snapshot.elapsed));
+    }
     setText(elapsedLabel,formatTime(snapshot.elapsed));
     setText(waitLabel,formatTime(snapshot.waitSeconds));
     setText(toggle,clock.playing?'일시정지':'재생');
@@ -275,6 +288,7 @@ export function initSimulation({map,openPanel,nextSignal,navigation}) {
   function playExample() {return start(createDrive(exampleRoute),true);}
   function playRoadRoute() {return map.connected() && start(selectedRoad,false);}
   function stop() {
+    scrubbing=false;
     if (!drive) return;
     cancelAnimationFrame(frame);
     frame = 0;
@@ -289,6 +303,20 @@ export function initSimulation({map,openPanel,nextSignal,navigation}) {
   element('playExample').onclick = playExample;
   roadButton.onclick = playRoadRoute;
   element('playbackClose').onclick = stop;
+  seek.oninput = ()=>{
+    scrubbing=true;
+    seek.setAttribute('aria-valuetext',formatTime(drive.totalSeconds*seek.valueAsNumber/1000));
+  };
+  seek.onpointercancel = ()=>{scrubbing=false;};
+  seek.onchange = ()=>{
+    scrubbing=false;
+    if (!drive) return;
+    cancelAnimationFrame(frame);
+    clock.seek(drive.totalSeconds*seek.valueAsNumber/1000,performance.now());
+    if (!offlineRun) signalRouteLength=nextSignal.start('simulation',drive,dock);
+    navigation.start('simulation',drive,dock);
+    tick();
+  };
   toggle.onclick = () => {
     const now = performance.now();
     if (clock.playing) {
