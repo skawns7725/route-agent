@@ -6,7 +6,7 @@ import {exampleRoute, initSimulation} from './simulation.js';
 import {initDriving} from './driving.mjs';
 import {initNextSignal} from './next-signal.mjs';
 import {initNavigationParking, initPlaceSearch} from './place-search.mjs';
-import {initNavigationGuide} from './navigation-guide.mjs';
+import {initNavigationGuide,buildNavigationPlan,directionArrow} from './navigation-guide.mjs';
 
 const el = id=>document.getElementById(id);
 const workspace = el('workspace');
@@ -99,10 +99,36 @@ navigationScreen.innerHTML = `
       <strong data-guide-stats></strong><span data-guide-eta-row hidden> · <time></time> 도착</span>
     </p>
     <div class="simulation-controls" hidden></div>
+    <button type="button" class="preview-turns">구간 선택</button>
     <button type="button" data-navigation-voice aria-pressed="false">음성 꺼짐</button>
     <button type="button" data-navigation-exit>주행 종료</button>
   </div>`;
 workspace.append(navigationScreen);
+const turns=document.createElement('dialog');
+turns.className='trip-turns';
+turns.setAttribute('aria-label','모의주행 구간 선택');
+turns.innerHTML='<form method="dialog"><strong>구간 선택</strong><button>닫기</button></form>'+
+  '<p>출발지부터의 거리입니다. 선택한 지점 직전부터 재생합니다.</p><div></div>';
+navigationScreen.append(turns);
+navigationScreen.querySelector('.preview-turns').onclick=()=>{
+  if(simulationDrive?.dataset!=='daejeon')return;
+  const {steps}=buildNavigationPlan(simulationDrive);
+  turns.querySelector('div').replaceChildren(...steps.map((step,i)=>{
+    const button=document.createElement('button');
+    const name=document.createElement('span');
+    name.textContent=[directionArrow(step.text),step.text,step.road].filter(Boolean).join('  ');
+    const distance=document.createElement('b');
+    distance.textContent=step.meters<1000?Math.round(step.meters)+' m':(step.meters/1000).toFixed(2)+' km';
+    button.append(name,distance);
+    const lead=Math.min(100,(step.meters-(steps[i-1]?.meters??0))*.85);
+    button.onclick=()=>{
+      turns.close();
+      simulation.previewTurn(step.meters-lead);
+    };
+    return button;
+  }));
+  turns.showModal();
+};
 const driveView = initDriveView(navigationScreen,map);
 const navigationCards = navigationScreen.querySelector('[data-navigation-cards]');
 const navigationSource = navigationScreen.querySelector('[data-navigation-source]');
@@ -448,4 +474,25 @@ searchMic.onclick = ()=>{
   });
 };
 
-map.connect();
+if(document.documentElement.hasAttribute('data-offline-trip')) {
+  const replay=document.createElement('section');
+  replay.className='trip-replay';
+  replay.hidden=true;
+  replay.innerHTML='<div><p>대전 · 오프라인 모의주행</p><h1>용운동 → 충남대</h1>'+
+    '<p>행정복지센터 인근에서 중앙도서관 인근까지<br>13.6km · 16개 안내 지점</p>'+
+    '<button class="primary" type="button">다시 주행하기</button></div>';
+  document.body.append(replay);
+  const play=()=>{
+    replay.hidden=true;
+    simulation.playExample();
+    simulationControls.querySelector('[data-rate="8"]').click();
+  };
+  const button=replay.querySelector('button');
+  button.onclick=play;
+  navigationExit.onclick=()=>{
+    simulation.stop();
+    replay.hidden=false;
+    button.focus();
+  };
+  play();
+} else map.connect();

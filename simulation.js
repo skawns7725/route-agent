@@ -1,16 +1,19 @@
 import {metersBetween} from './gps-departure.mjs';
 
-export const exampleRoute = {
-  name: '용운동 → 충남대',
-  // Model the drive at the default 40 km/h. Playback rate controls wall time.
-  exampleSpeedLimit: 80,
-  points: [
-    [36.328,127.453], [36.330,127.444], [36.337,127.438], [36.337,127.426],
-    [36.345,127.418], [36.345,127.401], [36.355,127.391], [36.355,127.375],
-    [36.362,127.362], [36.362,127.350], [36.369,127.344]
-  ].map(([lat,lng]) => ({lat,lng}))
-};
+import {coords,steps} from './demo-trip.mjs';
 
+// OSRM turn positions and geometry come from the same fixed, offline trip.
+export const exampleRoute = {
+  name:'용운동 → 충남대',
+  dataset:'daejeon',
+  points:coords.map(([lng,lat])=>({lat,lng})),
+  sections:[{
+    roads:steps.map(([, ,name],i)=>({name:name||(i===steps.length-1?'중앙도서관 인근':'')})),
+    guides:steps.map(([x,y,name,guidance],i)=>({
+      x,y,road_index:i,guidance,type:i===steps.length-1?101:guidance==='직진'?0:5
+    }))
+  }]
+};
 const signalCycle = 42;
 const redSeconds = 18;
 const testSignals = [
@@ -67,7 +70,7 @@ export function createDrive(route, {testSignalStops = true} = {}) {
   });
   return {
     name:route.tripLabel || route.name || '선택한 도로 경로',
-    path,
+    dataset:route.dataset, path,
     points:path.map(({lat,lng}) => ({lat,lng})),
     sections:route.sections,
     destination:route.destination,
@@ -99,12 +102,22 @@ export function sampleDrive(drive, time) {
   });
   const stage = elapsed>=drive.totalSeconds?'arrived':currentStop?'waiting':'driving';
   const meters = drive.path.at(-1).meters*(elapsed-waitSeconds)/drive.movingSeconds;
+  const before=positionAt(drive.path,Math.max(0,meters-3));
+  const after=positionAt(drive.path,Math.min(drive.path.at(-1).meters,meters+3));
   return {
+    heading:Math.atan2((after.lng-before.lng)*Math.cos(before.lat*Math.PI/180),after.lat-before.lat)*180/Math.PI,
     elapsed, stage, currentStop, greenDeparture, waitSeconds, waits, stops,
     position:stage==='arrived'?drive.points.at(-1):stationaryPosition||positionAt(drive.path,meters),
     progress:elapsed/drive.totalSeconds,
     distanceProgress:stage==='arrived'?1:Math.min(1,meters/drive.path.at(-1).meters)
   };
+}
+
+export function timeAtDistance(drive,meters) {
+  const fraction=Math.min(1,Math.max(0,meters/drive.path.at(-1).meters));
+  let seconds=fraction*drive.movingSeconds;
+  for(const stop of drive.checkpoints)if(seconds>=stop.arrival)seconds+=stop.departure-stop.arrival;
+  return seconds;
 }
 
 export function createPlaybackClock(duration) {
@@ -145,6 +158,8 @@ export function initSimulation({map,openPanel,nextSignal,navigation,showPosition
   const content = document.getElementById('simulationContent');
   const dock = document.getElementById('playback');
   content.innerHTML = `
+    <p class="status">용운동 행정복지센터 인근 → 충남대 중앙도서관 인근 · 13.6km</p>
+    <p class="muted">예시 지도는 실제 도로 데이터를 사용합니다. 차량 화면의 차선과 건물, 신호 대기는 모의 표현입니다.</p>
     <div class="simulation-actions">
       <button class="button primary" id="playExample" type="button">예시 경로 재생</button>
       <button class="primary" id="playRoadRoute" type="button" disabled>선택한 도로 경로 재생</button>
@@ -224,7 +239,7 @@ export function initSimulation({map,openPanel,nextSignal,navigation,showPosition
       else nextSignal.update('simulation',snapshot.distanceProgress * signalRouteLength);
     }
     showPosition({
-      points:drive.points, position:snapshot.position, stops:snapshot.stops,
+      points:drive.points, position:snapshot.position, heading:snapshot.heading, stops:snapshot.stops,
       offline:offlineRun
     });
     progress.value = snapshot.progress;
@@ -308,15 +323,18 @@ export function initSimulation({map,openPanel,nextSignal,navigation,showPosition
     seek.setAttribute('aria-valuetext',formatTime(drive.totalSeconds*seek.valueAsNumber/1000));
   };
   seek.onpointercancel = ()=>{scrubbing=false;};
-  seek.onchange = ()=>{
+  function jump(seconds,resume=false){
     scrubbing=false;
     if (!drive) return;
     cancelAnimationFrame(frame);
-    clock.seek(drive.totalSeconds*seek.valueAsNumber/1000,performance.now());
+    const now=performance.now();
+    clock.seek(seconds,now);
+    if(resume)clock.play(now);
     if (!offlineRun) signalRouteLength=nextSignal.start('simulation',drive,dock);
     navigation.start('simulation',drive,dock);
     tick();
-  };
+  }
+  seek.onchange=()=>{if(drive)jump(drive.totalSeconds*seek.valueAsNumber/1000);};
   toggle.onclick = () => {
     const now = performance.now();
     if (clock.playing) {
@@ -350,6 +368,9 @@ export function initSimulation({map,openPanel,nextSignal,navigation,showPosition
 
   return {
     playExample,
+    previewTurn(meters) {
+      if(drive?.dataset==='daejeon')jump(timeAtDistance(drive,meters),true);
+    },
     playRoadRoute,
     stop,
     stopOffline() {if (offlineRun) stop();},

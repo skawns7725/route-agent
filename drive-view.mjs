@@ -1,3 +1,4 @@
+import {initGeoMap} from './geo-map.mjs';
 // All scene coordinates are metres. Only the centreline is based on the selected
 // route. The buildings, lane widths and scenery are illustrative.
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
@@ -27,9 +28,8 @@ export function makeTrack(path) {
 export function camera(track,s,width,height) {
   const eye=track.frame(s,15);
   const compact=width<760;
-  const landscape=height<550 && width>height;
-  const cx=width*(landscape ? .37 : compact ? .5 : .55);
-  const cy=landscape ? height*.62 : compact ? Math.max(height*.42,Math.min(height*.54,height-234)) : height*.62;
+  const cx=width*.5;
+  const cy=height*.62;
   const horizon=cy*.53;
   const focal=Math.min(width*.95,height*.95);
   const behind=clamp(focal/45,10,20);
@@ -87,7 +87,7 @@ function draw(ctx,track,s,w,h,stopped) {
   const at=d=>track.frame(d);
   const end=track.length;
   const near=Math.floor(s/2)*2-14;
-  const far=near+260;
+  const far=Math.min(near+260,Math.ceil(end/2)*2);
   // Painter's order. Offset lanes follow the tangent through turns.
   let b=at(far);
   for(let d=far-2;d>=near;d-=2) {
@@ -98,7 +98,7 @@ function draw(ctx,track,s,w,h,stopped) {
     for(const k of [-1,1]) {
       strip(k*7.1,k*7.23,'#c6d6dc');
       if(d%6===0)strip(k*2.35,k*2.5,'#d3e1ed');
-      if(d%24===0) {
+      if(d%24===0 && d+17<end && Math.abs(a.sin*b.cos-a.cos*b.sin)<.11) {
         const i=d/24+k*151, height=6+noise(i)*31, gap=10+noise(i+3)*5;
         const back=at(d+17);
         const face=(f,x,z)=>project(f,k*(gap+x),z);
@@ -143,13 +143,14 @@ function draw(ctx,track,s,w,h,stopped) {
   if(remaining<240) {
     const p=project(at(end));
     if(p.depth>0 && p.x>=0 && p.x<=w) {
-      const y=Math.min(p.y,cy-68);
-      ctx.fillStyle='#ff5265';ctx.fillRect(p.x-1,y-39,3,p.y-y+39);
-      ctx.beginPath();ctx.arc(p.x,y-40,15,0,2*Math.PI);ctx.fill();
-      ctx.fillStyle='white';ctx.beginPath();ctx.arc(p.x,y-40,6,0,2*Math.PI);ctx.fill();
+      const radius=clamp(h*.07,6,15);
+      const y=Math.max(radius+4,Math.min(p.y-radius*2.6,cy-Math.min(h*.35,108)));
+      ctx.fillStyle='#ff5265';ctx.fillRect(p.x-1,y,2,Math.max(0,p.y-y));
+      ctx.beginPath();ctx.arc(p.x,y,radius,0,2*Math.PI);ctx.fill();
+      ctx.fillStyle='white';ctx.beginPath();ctx.arc(p.x,y,radius*.4,0,2*Math.PI);ctx.fill();
     }
   }
-  vehicle(ctx,cx,cy,clamp(w/485,.76,1.24),stopped);
+  vehicle(ctx,cx,cy,clamp(Math.min(w/485,h/420),.33,1.24),stopped);
 }
 
 function overview(canvas,track) {
@@ -174,6 +175,7 @@ function overview(canvas,track) {
 }
 
 export function initDriveView(screen,map) {
+  const geo=initGeoMap(screen);
   const canvas=document.createElement('canvas');
   canvas.className='drive-landscape';
   canvas.setAttribute('aria-hidden','true');
@@ -193,6 +195,7 @@ export function initDriveView(screen,map) {
     if(!force&&now-stamp<33&&last.progress<1)return;
     stamp=now;
     const s=track.length*last.progress;
+    if(drive.dataset)geo.update(last.progress,!active);
     inset(s);
     const left=drive.distanceMeters*(1-last.progress);
     const label=last.arrived?'목적지 도착':(last.paused?'일시정지 · ':last.waiting?'신호 대기 · ':'')+
@@ -214,7 +217,7 @@ export function initDriveView(screen,map) {
     screen.classList.toggle('drive-3d',!!drive&&active);
     toggle.textContent=active?'2D':'3D';
     toggle.setAttribute('aria-label',active?'2D 지도로 전환':'3D 주행으로 전환');
-    if (!active && position) map.setSimulation(position);
+    if (!active && position && !drive?.dataset) map.setSimulation(position);
     toggle.disabled=!ctx;
     redraw(true);
   }
@@ -224,10 +227,12 @@ export function initDriveView(screen,map) {
   return {
     showPosition(value) {
       position=value;
-      if(!active)map.setSimulation(value);
+      if(!active && !drive?.dataset)map.setSimulation(value);
     },
     start(route) {
       drive=route;
+      geo.start(route);
+      strip.querySelector('small').textContent=route.dataset?'모의주행 · 중앙도서관 인근':'모의주행 · 가상 도로';
       track=makeTrack(route.path);
       title.textContent=route.destination?.name||route.name.split('→').at(-1).trim();
       inset=overview(strip.querySelector('canvas'),track);
@@ -239,6 +244,6 @@ export function initDriveView(screen,map) {
       last={progress,waiting,arrived,paused};
       redraw(force);
     },
-    stop(){drive=track=last=inset=position=null;mode();}
+    stop(){geo.stop();drive=track=last=inset=position=null;mode();}
   };
 }

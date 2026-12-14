@@ -988,3 +988,116 @@ button { text-align: center; }
   .has-simulation .drive-banner,.has-simulation .navigation-controls {left:auto;right:10px;width:min(360px,44vw);}
   .has-simulation .drive-banner canvas {display:none;}
 }
+
+/* Offline split cockpit. The road illustration and actual map use separate layers. */
+.geo-trip { --side:clamp(350px,36vw,600px); --surface:#0e1a2ced; --surface-muted:#223650;
+  --ink:#f6faff;--muted:#bacde3;--primary-hover:#79ceff;--on-primary:#071b30;
+  --line:#ffffff23;--primary-soft:#294667;background:#0c192a; }
+.geo-map {position:absolute; inset:0 0 0 var(--side); overflow:hidden; pointer-events:auto; background:#192736;}
+.geo-map canvas {width:100%;height:100%;touch-action:none;cursor:grab;display:block;}
+.geo-map canvas:active {cursor:grabbing;}
+.geo-tools {position:absolute;right:16px;bottom:46px;display:grid;gap:6px;justify-items:end;}
+.geo-tools button {border-radius:14px;border:1px solid #ffffff26;color:white;background:#102139ef;
+  min-width:45px;min-height:45px;padding:8px;font:bold 20px system-ui;box-shadow:0 2px 8px #0a14265a;}
+.geo-tools [data-act="fit"] {font-size:13px;padding:8px 13px;}
+.geo-tools button:hover {background:#284663;}
+.geo-credit {position:absolute;bottom:0;right:0;background:#071629eb;color:#c6d5e7;font:11px/1.6 system-ui;
+  padding:3px 7px;border-radius:8px 0 0 0;}
+.geo-credit a {color:inherit;text-decoration:underline;}
+.geo-trip .drive-landscape {inset:0 auto 0 0;width:var(--side);border-right:1px solid #65798c;}
+.geo-trip .drive-banner {z-index:1;top:16px;left:auto;right:16px;width:auto;gap:14px;}
+.geo-trip .drive-goal small {white-space:nowrap;}
+.geo-trip .navigation-cards {display:contents;}
+.geo-trip .navigation-cards > * {position:absolute;pointer-events:auto;}
+.geo-trip .navigation-speedometer {top:16px;left:16px;width:calc(var(--side) - 32px);flex-direction:row-reverse;justify-content:space-between;}
+.geo-trip .navigation-speed-limit strong {background:white;color:#132033;}
+.geo-trip .navigation-cards .navigation-guide {left:calc(var(--side) + 16px);top:16px;
+  display:grid;grid-template-columns:auto 1fr;column-gap:12px;align-items:center;max-width:290px;
+  border:1px solid #ffffff24;background:#0d1b32f2;padding:13px 17px;border-radius:18px;}
+.geo-trip .navigation-guide-row {grid-column:2;font-size:19px;gap:8px;}
+.geo-trip .navigation-cards [data-guide-road] {font-size:14px;color:#cae0fb;grid-column:2;}
+.geo-trip .navigation-cards [data-guide-direction] {display:block;grid-area:1/1/3/2;margin:0;padding:0;background:none;border:0;}
+.geo-trip [data-guide-arrow] {display:block;font:700 36px/1 system-ui;color:#6bcbff;}
+.geo-trip .navigation-cards :is([data-guide-direction] span+span,[data-guide-branches]) {display:none;}
+.geo-trip .navigation-cards [data-guide-list] {grid-column:1/-1;font-size:13px;max-height:32vh;overflow:auto;}
+.geo-trip .navigation-cards [data-guide-list] summary {min-height:0;padding-top:5px;color:#97b8d6;}
+.geo-trip .navigation-controls {left:12px;right:auto;bottom:12px;width:calc(var(--side) - 24px);padding:12px;gap:7px;}
+.geo-trip .navigation-trip {font-size:clamp(16px,1.38vw,22px);}
+.geo-trip:not(.drive-3d) .geo-map {left:0;}
+.geo-trip:not(.drive-3d) .drive-landscape {display:none;}
+.geo-trip .navigation-controls [data-navigation-exit] {background:#432734;color:#ffccd2;}
+@media(min-width:761px) and (max-width:1099px) {
+  .geo-trip .drive-banner canvas {display:none;}
+  .geo-trip .drive-banner {top:10px;right:10px;gap:6px;padding:8px;}
+  .geo-trip .drive-goal small {font-size:10px;}
+  .geo-trip .navigation-cards .navigation-guide {max-width:calc(100vw - var(--side) - 235px);padding:10px;column-gap:6px;}
+  .geo-trip .navigation-guide-row {font-size:15px;}
+}
+@media(max-width:760px), (max-height:570px) {
+  .geo-trip {--foot:calc(193px + env(safe-area-inset-bottom));--head:calc(86px + env(safe-area-inset-top));}
+  .geo-trip .geo-map {inset:var(--head) 0 var(--foot);}
+  .geo-trip .drive-banner {inset:env(safe-area-inset-top) 0 auto;width:100%;height:86px;border:none;border-radius:0;
+    padding:9px 12px;background:#101e32;gap:8px;}
+  .geo-trip .drive-goal {flex:1;}
+  .geo-trip .drive-goal small {font-size:10px;}
+  .geo-trip .drive-banner canvas {display:none;}
+  .geo-trip .drive-banner button {margin-right:74px;}
+  .geo-trip .navigation-speedometer {z-index:2;inset:calc(env(safe-area-inset-top) + 12px) 8px auto auto;
+    width:66px;padding:1px 0;height:58px;box-shadow:none;background:none;border:0;text-align:center;justify-content:center;}
+  .geo-trip .navigation-speed-reading strong {display:block;font-size:28px;}
+  .geo-trip .navigation-speed-unit {font-size:12px;}
+  .geo-trip .navigation-speed-limit, .geo-trip .navigation-speed-reading [data-navigation-source] {display:none;}
+  .geo-trip .drive-landscape {z-index:1;inset:auto auto calc(var(--foot) + 26px) 9px;
+    width:clamp(106px,32vw,158px);height:clamp(86px,16vh,146px);border:1px solid #c0dcff88;border-radius:15px;box-shadow:0 5px 12px #0004;}
+  .geo-trip .navigation-cards .navigation-guide {left:9px;top:calc(var(--head) + 8px);padding:9px 12px;column-gap:8px;max-width:70vw;}
+  .geo-trip .navigation-guide-row {font-size:16px;}
+  .geo-trip .navigation-cards [data-guide-road] {font-size:13px;}
+  .geo-trip [data-guide-arrow] {font-size:28px;}
+  .geo-trip .navigation-cards [data-guide-list]:not([open]) {display:none;}
+  .geo-trip .navigation-controls {inset:auto 0 env(safe-area-inset-bottom);width:100%;height:193px;gap:4px;padding:10px 14px;border:0;border-radius:0;background:#101e32;}
+  .geo-trip .navigation-trip {font-size:17px;}
+  .geo-tools {right:8px;bottom:27px;gap:4px;}
+  .geo-credit {font-size:clamp(8px,2.6vw,11px);padding:2px 5px;}
+}
+@media(max-height:570px) and (orientation:landscape) {
+  .geo-trip {--foot:0px;--head:0px;--side:clamp(260px,36vw,320px);}
+  .geo-trip .geo-map,.geo-trip:not(.drive-3d) .geo-map {left:var(--side);}
+  .geo-trip .drive-banner {width:var(--side);height:74px;left:0;}
+  .geo-trip .navigation-speedometer {left:calc(var(--side) - 69px);top:8px;}
+  .geo-trip .drive-landscape {inset:74px auto 169px 0;width:var(--side);height:calc(100% - 243px);border-radius:0;border:0;}
+  .geo-trip .navigation-cards .navigation-guide {left:calc(var(--side) + 8px);top:8px;max-width:32vw;}
+  .geo-trip .navigation-controls {width:var(--side);height:169px;padding:6px;gap:2px;}
+  .geo-trip .navigation-trip {font-size:14px;}
+}
+.navigation-screen:not(.geo-trip) .preview-turns,
+.geo-trip [data-navigation-voice],.geo-trip .navigation-speed-limit,
+.geo-trip [data-guide-list] {display:none;}
+.geo-trip .navigation-speedometer::before {content:"가상 차로";color:#b8cbe2;font-size:12px;font-weight:700;}
+.geo-trip .navigation-speedometer {justify-content:space-between;}
+.trip-turns {
+  width:min(430px,94vw);max-height:78dvh;pointer-events:auto;border:1px solid #46596d;
+  color:#eef5ff;background:#122237;padding:0 18px 16px;border-radius:20px;margin:auto;
+}
+.trip-turns::backdrop {background:#060e1caa;}
+.trip-turns form,.trip-turns div button {display:flex;align-items:center;justify-content:space-between;width:100%;}
+.trip-turns form {position:sticky;top:0;background:#122237;padding:10px 0;font-size:20px;}
+.trip-turns button {background:transparent;color:#e2edff;border:0;padding:10px 7px;min-height:44px;font-size:14px;}
+.trip-turns div button {border-top:1px solid #ffffff22;min-height:50px;text-align:left;}
+.trip-turns button:hover,.trip-turns button:focus-visible {background:#294665;}
+.trip-turns p {color:#b6cbe6;font-size:13px;margin:0 0 14px;}
+.trip-turns b,.trip-turns form button {color:#79ceff;}
+@media(max-width:760px),(max-height:570px){
+  .geo-trip .navigation-speedometer::before {display:none;}
+  .geo-trip .navigation-speedometer {justify-content:center;}
+}
+@media(max-height:570px) and (orientation:landscape) {
+  .geo-trip:not(.drive-3d) .geo-map {left:0;}
+}
+.trip-replay:not([hidden]) {
+  display:grid;place-items:center;position:fixed;inset:0;z-index:100;background:radial-gradient(ellipse at top,#213d59,#0a1625);
+  color:#eff7ff;line-height:1.7;
+}
+.trip-replay div {padding:28px;}
+.trip-replay h1 {margin:8px 0 12px;font-size:clamp(28px,5vw,46px);}
+.trip-replay p:first-child {color:#89d5ff;font-weight:bold;}
+.trip-replay button {margin-top:20px;min-width:160px;}

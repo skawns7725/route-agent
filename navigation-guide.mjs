@@ -168,7 +168,7 @@ export function initNavigationGuide({card,trip,speak,searchParking}) {
         steps.children[index]?.setAttribute('aria-current','step');
         session.highlight = index;
       }
-      text(turn,arrived ? '목적지 도착' : step?.text || '다음 방향 정보 없음');
+      text(turn,arrived ? '목적지 도착' : step?.type===arrival ? '목적지까지' : step?.text || '다음 방향 정보 없음');
       text(distance,step && !arrived ? tripDistance(stepDistance) : '');
       text(road,arrived ? '' : step?.road || '');
       showDirection(arrived ? '' : step?.text || '');

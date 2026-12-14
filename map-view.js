@@ -299,14 +299,17 @@ export function createMap(preview,{mapType = 'road',traffic = false,onTrafficCha
     observedMarker = observation && !navigationOwner
       ? new sdk.Marker({map:instance,position:latLng(observation),title:observation.name || '실제 신호 위치'}) : null;
   }
-  function aimCamera(point, {points, gpsHeading, accuracy = 0} = {}) {
+  function aimCamera(point, {points, gpsHeading, accuracy = 0, playbackHeading} = {}) {
     if (heading == null && points?.length > 1) {
       for (let index = 1; index < points.length; index++) {
         heading = courseBetween(points[0],points[index],1);
         if (heading !== null) break;
       }
     }
-    if (Number.isFinite(gpsHeading) && gpsHeading >= 0 && gpsHeading < 360 && navigationSpeed >= 2 && accuracy <= 40) {
+    if (Number.isFinite(playbackHeading)) {
+      heading=playbackHeading;
+      bearingPoint=point;
+    } else if (Number.isFinite(gpsHeading) && gpsHeading >= 0 && gpsHeading < 360 && navigationSpeed >= 2 && accuracy <= 40) {
       heading = gpsHeading;
       bearingPoint = point;
     } else if (!bearingPoint) bearingPoint = point;
@@ -571,14 +574,14 @@ export function createMap(preview,{mapType = 'road',traffic = false,onTrafficCha
     setSimulation(value) {
       if (value.offline) {
         if (!exampleMode) chooseMode('example');
-        if (navigationOwner === 'simulation') aimCamera(value.position,{points:value.points});
+        if (navigationOwner === 'simulation') aimCamera(value.position,{points:value.points,playbackHeading:value.heading});
         offline.setSnapshot(value);
         return;
       }
       if (!instance) return;
       if (navigationOwner === 'simulation') {
         if (!liveMode) chooseMode('live');
-        aimCamera(value.position,{points:value.points});
+        aimCamera(value.position,{points:value.points,playbackHeading:value.heading});
         return;
       }
       const position = latLng(value.position);
