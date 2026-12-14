@@ -179,6 +179,7 @@ export function initNextSignal({map, card}) {
       const cached = catalogs.get(region);
       if (cached && Date.now() < cached.expires) return cached.crossings;
       const result = await request('/api/intersections',{region},session.controller.signal);
+      if (!Array.isArray(result?.intersections)) throw Error('교차로 정보를 확인할 수 없어요.');
       const crossings = result.intersections.map(crossing=>({...crossing,region}));
       if (active === session) catalogs.set(region,{crossings,expires:Date.now()+30*60*1000});
       return crossings;

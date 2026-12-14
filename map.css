@@ -738,6 +738,25 @@ button { text-align: center; }
 .navigation-controls button:hover, .navigation-parking button:hover, .navigation-cards [data-guide-parking]:hover { background: var(--primary-soft); }
 .navigation-screen :is(button,summary):focus-visible { outline-color: var(--primary); }
 .navigation-controls [data-navigation-voice][aria-pressed="true"] { border-color: var(--primary); }
+.simulation-controls {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(72px, 1.5fr) 4fr;
+  gap: 6px;
+}
+.simulation-controls .playback-speeds {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 0;
+  gap: 4px;
+}
+.simulation-controls button { padding: 4px; }
+.navigation-controls .simulation-controls button[aria-pressed="true"] { background: var(--primary-hover); color: var(--on-primary); }
+.navigation-screen:has(.simulation-controls:not([hidden])) .navigation-cards {
+  max-height: min(55dvh, calc(100dvh - 224px - env(safe-area-inset-bottom)));
+}
+.simulation-controls #playbackToggle:disabled,
+.simulation-controls #playbackToggle:enabled + #playbackRestart { display: none; }
 .navigation-parking {
   position: absolute;
   z-index: 1;

@@ -186,6 +186,22 @@ function offlineMap(canvas, preview) {
   };
 }
 
+// Route points already have consecutive duplicates removed by routing.js.
+function distinctAlternatives(selected, alternatives = []) {
+  const seen = [selected];
+  const result = [];
+  for (const candidate of alternatives) {
+    const points = candidate.points;
+    if (!points || points.length < 2) continue;
+    if (seen.some(path=>path.length === points.length &&
+      path.every(({lat,lng},i)=>lat === points[i].lat && lng === points[i].lng))) continue;
+    seen.push(points);
+    result.push(candidate);
+    if (result.length === 3) break;
+  }
+  return result;
+}
+
 export function createMap(preview,{mapType = 'road',traffic = false,onTrafficChange} = {}) {
   const canvas = document.getElementById('exampleMap');
   const live = document.getElementById('atlasMap');
@@ -202,6 +218,7 @@ export function createMap(preview,{mapType = 'road',traffic = false,onTrafficCha
   const listeners = [];
   let sdk, instance, liveMode = false, exampleMode = false, connecting = false, route, observation;
   let routeLine, routeMarkers = [], observedMarker, gpsMarker, simulatedMarker, nextSignalMarker;
+  let comparison, alternativeLines = [];
   let placeMarkers = [];
   let followingGps = false;
   let trafficEnabled = traffic;
@@ -253,10 +270,28 @@ export function createMap(preview,{mapType = 'road',traffic = false,onTrafficCha
   const routeColor = ()=>getComputedStyle(workspace).getPropertyValue('--primary').trim();
   function redrawRoute() {
     if (!instance) return;
+    for (const {overlay,select} of alternativeLines) {
+      sdk.event.removeListener?.(overlay,'click',select);
+      overlay.setMap(null);
+    }
+    alternativeLines = [];
     routeLine?.setMap(null);
     routeMarkers.forEach(marker=>marker.setMap(null));
     routeMarkers = (route?.markers || []).map(marker=>new sdk.Marker({map:instance,position:latLng(marker),title:marker.label}));
-    routeLine = route?.points.length > 1 ? line(route.points,{strokeColor:routeColor(),strokeWeight:6}) : null;
+    routeLine = null;
+    if (!route || route.points.length < 2) return;
+    if (!navigationOwner) {
+      for (const {points,onSelect} of distinctAlternatives(route.points,route.alternatives)) {
+        const overlay = line(points,{strokeColor:'#647895',strokeWeight:7,strokeOpacity:.78,zIndex:0});
+        // Rely on SDK clicks so dragging or pinching the map never acts as a pointer-down selection.
+        const select = ()=>{
+          if (liveMode && !navigationOwner && alternativeLines.some(entry=>entry.overlay === overlay)) onSelect();
+        };
+        sdk.event.addListener(overlay,'click',select);
+        alternativeLines.push({overlay,select,points});
+      }
+    }
+    routeLine = line(route.points,{strokeColor:routeColor(),strokeWeight:7,zIndex:1});
   }
   function redrawObservation() {
     if (!instance) return;
@@ -321,6 +356,7 @@ export function createMap(preview,{mapType = 'road',traffic = false,onTrafficCha
     instance.relayout();
     instance.setDraggable(!owner);
     instance.setZoomable(!owner);
+    if (route?.alternatives?.length) redrawRoute();
     redrawObservation();
     for (const {overlay} of placeMarkers) overlay.setMap(owner ? null : instance);
     if (!owner && exploreCamera) {
@@ -425,7 +461,12 @@ export function createMap(preview,{mapType = 'road',traffic = false,onTrafficCha
     setNavigationMode,
     setMapType,
     setNavigationSpeed(speed){navigationSpeed=speed;},
-    setRoute(value){route=value;redrawRoute();},
+    setRoute(value){
+      // GPS rerouting temporarily replaces the preview. On stop, driving.mjs restores its original points.
+      if (value?.alternatives || !value?.points.length) comparison = value?.alternatives ? value : null;
+      route = comparison && value.points === comparison.points ? comparison : value;
+      redrawRoute();
+    },
     setObservedPoint(value){observation=value;redrawObservation();},
     showPlaceMarkers(places,onSelect) {
       for (const {overlay} of placeMarkers) overlay.setMap(null);
@@ -476,6 +517,11 @@ export function createMap(preview,{mapType = 'road',traffic = false,onTrafficCha
       chooseMode('live');
       const bounds = new sdk.LatLngBounds();
       points.forEach(point=>bounds.extend(latLng(point)));
+      if (points === route?.points) {
+        for (const alternative of alternativeLines) {
+          alternative.points.forEach(point=>bounds.extend(latLng(point)));
+        }
+      }
       const viewport = live.getBoundingClientRect();
       const panel = document.getElementById('toolPanel').getBoundingClientRect();
       const compact = matchMedia('(width < 768px)').matches;

@@ -70,7 +70,7 @@ function actionButton(label,action) {
   return button;
 }
 
-export function initRouting({map,setRoadRoute,startDrive,startSimulation,openPanel,searchParking,routePreference}) {
+export function initRouting({map,setRoadRoute,startDrive,startSimulation,openPanel,searchParking,routePreference,isNavigating}) {
   const root = document.getElementById('routeContent');
   root.innerHTML = `
     <form id="routeForm">
@@ -162,6 +162,8 @@ export function initRouting({map,setRoadRoute,startDrive,startSimulation,openPan
   let lookup, sdk, controller, futureRequest, fastest, selectedRoute = null;
   let gpsPending = false;
   let departureRequest;
+  let comparisonTimer;
+  let navigationVersion = 0;
   let storage;
   try { storage = window.localStorage; } catch { /* Device storage can be blocked. */ }
   let savedPlaces = readSavedPlaces(storage);
@@ -185,6 +187,7 @@ export function initRouting({map,setRoadRoute,startDrive,startSimulation,openPan
   }
 
   function clearResults() {
+    clearTimeout(comparisonTimer);
     departureRequest?.abort();
     controller?.abort();
     controller = null;
@@ -243,8 +246,8 @@ export function initRouting({map,setRoadRoute,startDrive,startSimulation,openPan
       address.hidden = !place.address;
       const controls = document.createElement('div');
       controls.className = 'inline-actions';
-      const start = actionButton('출발지로',()=>choosePlace(slots.start,place));
-      const end = actionButton('도착지로',()=>choosePlace(slots.end,place));
+      const start = actionButton('출발지로',()=>pickPlace(slots.start,place));
+      const end = actionButton('도착지로',()=>pickPlace(slots.end,place));
       const remove = actionButton('삭제',()=>{
         setSavedPlaces(removePlace(readSavedPlaces(storage),group,place),place.name+'을(를) 이 기기에서 삭제했어요.');
         saveSource.focus();
@@ -299,8 +302,7 @@ export function initRouting({map,setRoadRoute,startDrive,startSimulation,openPan
       button.textContent = address && name !== address ? name+' · '+address : name;
       button.addEventListener('click',() => {
         if (slot.history) changeHistory(entries => recordRecentSearch(entries,place));
-        slot.input.focus();
-        choosePlace(slot,place);
+        pickPlace(slot,place);
       });
       slot.results.append(button);
     }
@@ -321,15 +323,23 @@ export function initRouting({map,setRoadRoute,startDrive,startSimulation,openPan
     }
   }
 
-  function pickHistoryPlace(slot,place) {
-    choosePlace(slot,place);
+  function pickPlace(slot,place,focusMap=true) {
+    if (isNavigating()) return;
+    choosePlace(slot,place,focusMap);
+    scheduleComparison();
+  }
+
+  function scheduleComparison() {
+    clearTimeout(comparisonTimer);
     const missing = tripSlots().find(candidate => !candidate.place);
     if (missing) {
-      missing.input.focus();
+      missing.input.focus({preventScroll:true});
       return;
     }
-    compare.focus();
-    compareTrip();
+    if (!sdk) return;
+    compare.focus({preventScroll:true});
+    status.textContent = '선택한 장소로 경로를 자동 비교할게요.';
+    comparisonTimer = setTimeout(compareTrip,350);
   }
 
   function renderHistory(slot,focusSelector) {
@@ -351,7 +361,7 @@ export function initRouting({map,setRoadRoute,startDrive,startSimulation,openPan
 
     for (const [key,label] of [['home','집'],['work','회사']]) {
       const place = book[key];
-      const chip = actionButton(label,() => pickHistoryPlace(slot,place));
+      const chip = actionButton(label,() => pickPlace(slot,place));
       chip.disabled = !place;
       chips.append(chip);
     }
@@ -370,7 +380,7 @@ export function initRouting({map,setRoadRoute,startDrive,startSimulation,openPan
         const key = coordinates(place);
         if (unique.has(key)) continue;
         unique.add(key);
-        content.append(actionButton(place.name,() => pickHistoryPlace(slot,place)));
+        content.append(actionButton(place.name,() => pickPlace(slot,place)));
       }
       if (!saved.length) content.textContent = '저장된 장소가 없어요.';
     } else if (slot.historyTab === 'routes') {
@@ -391,7 +401,7 @@ export function initRouting({map,setRoadRoute,startDrive,startSimulation,openPan
         const item = document.createElement('li');
         const pick = actionButton(place.name,() => {
           changeHistory(entries => recordRecentSearch(entries,place));
-          pickHistoryPlace(slot,place);
+          pickPlace(slot,place);
         });
         pick.classList.add('route-history-pick');
         const date = document.createElement('time');
@@ -541,7 +551,8 @@ export function initRouting({map,setRoadRoute,startDrive,startSimulation,openPan
     [waypoints[index],waypoints[next]] = [waypoints[next],waypoints[index]];
     updateWaypoints();
     clearResults();
-    status.textContent = '경유지 순서를 변경했어요. 경로를 다시 비교해 주세요.';
+    status.textContent = '경유지 순서를 변경했어요.';
+    scheduleComparison();
     const control = change < 0 ? slot.up : slot.down;
     (control.disabled ? slot.input : control).focus();
   }
@@ -554,6 +565,7 @@ export function initRouting({map,setRoadRoute,startDrive,startSimulation,openPan
     updateWaypoints();
     clearResults();
     status.textContent = '경유지를 삭제했어요.';
+    scheduleComparison();
     (waypoints[index]?.input || waypoints.at(-1)?.input || viaButton).focus();
   }
 
@@ -583,6 +595,7 @@ export function initRouting({map,setRoadRoute,startDrive,startSimulation,openPan
     waypoints.reverse();
     updateWaypoints();
     clearResults();
+    scheduleComparison();
   });
 
   function focusGps() {
@@ -613,14 +626,14 @@ export function initRouting({map,setRoadRoute,startDrive,startSimulation,openPan
         useSearch('국내 경로를 조회할 수 있도록 출발지를 검색해 주세요.');
         return;
       }
-      choosePlace(start,{lat,lng,name:'현재 위치',ephemeral:true});
-      slots.end.input.focus();
+      pickPlace(start,{lat,lng,name:'현재 위치',ephemeral:true});
     }, () => {
       if (finish()) useSearch('현재 위치에 접근할 수 없어요. 장소 이름이나 주소로 출발지를 검색해 주세요.');
     }, {timeout:10000,maximumAge:0});
   }
 
   async function prepareDeparture() {
+    const version = navigationVersion;
     const original = selectedRoute;
     const origin = original?.origin;
     if (!origin) return null;
@@ -642,7 +655,7 @@ export function initRouting({map,setRoadRoute,startDrive,startSimulation,openPan
         finish(null);
       }
     });
-    if (selectedRoute !== original) return null;
+    if (selectedRoute !== original || version !== navigationVersion || isNavigating()) return null;
     const decision = departureCorrection(origin,fix);
     if (decision === 'keep') {
       status.textContent = '지도에 표시할 경로를 선택해 주세요.';
@@ -660,7 +673,7 @@ export function initRouting({map,setRoadRoute,startDrive,startSimulation,openPan
     const {destination,waypoints:stops,kind} = original;
     try {
       const data = await requestRoute('/api/route-comparison',tripParams(updated,destination,stops),request.signal);
-      if (selectedRoute !== original) return null;
+      if (selectedRoute !== original || version !== navigationVersion || isNavigating()) return null;
       const choice = data.options.find(option=>option.kind === kind);
       if (!choice?.route || routePoints(choice.route).length < 2) throw Error();
       departureRequest = null;
@@ -670,7 +683,7 @@ export function initRouting({map,setRoadRoute,startDrive,startSimulation,openPan
       status.textContent = notice;
       return {notice};
     } catch {
-      if (selectedRoute !== original) return null;
+      if (selectedRoute !== original || version !== navigationVersion || isNavigating()) return null;
       const notice = '현재 위치에서 새 경로를 찾지 못해 설정한 출발지로 안내해요.';
       status.textContent = notice;
       return {notice};
@@ -680,6 +693,7 @@ export function initRouting({map,setRoadRoute,startDrive,startSimulation,openPan
   }
 
   function selectRoute(option, buttons) {
+    if (isNavigating()) return;
     const {route,kind} = option;
     const {place:origin} = slots.start;
     const {place:destination} = slots.end;
@@ -692,7 +706,14 @@ export function initRouting({map,setRoadRoute,startDrive,startSimulation,openPan
     }
     selectedRoute = nextRoute;
     setRoadRoute(selectedRoute);
-    map.setRoute({points:selectedRoute.points,markers:tripMarkers()});
+    const alternatives = [];
+    for (const [button,other] of buttons) {
+      if (other !== option) alternatives.push({
+        points:routePoints(other.route),
+        onSelect:()=>{ if (options.contains(button) && !isNavigating()) button.click(); }
+      });
+    }
+    map.setRoute({points:selectedRoute.points,markers:tripMarkers(),alternatives});
     for (const [button,current] of buttons) button.setAttribute('aria-pressed',String(current === option));
     steps.replaceChildren();
     for (const section of route.sections) {
@@ -720,6 +741,7 @@ export function initRouting({map,setRoadRoute,startDrive,startSimulation,openPan
   }
 
   function showOptions(data, preferredKind) {
+    options.replaceChildren();
     const buttons = new Map();
     const congested = data.options.find(option => option.kind === 'traffic')?.route;
     const usable = data.options.filter(option => option.route && routePoints(option.route).length >= 2);
@@ -772,6 +794,7 @@ export function initRouting({map,setRoadRoute,startDrive,startSimulation,openPan
     }
     const first = usable.find(option => option.kind === preferredKind) || usable[0];
     if (first) selectRoute(first,buttons);
+    else status.textContent = '표시할 수 있는 경로가 없어요. 장소를 바꾸거나 다시 비교해 주세요.';
     const time = new Date(data.fetchedAt);
     const fast = data.options.find(option=>option.kind === 'fast')?.route;
     fastest = fast && {durationSeconds:fast.summary.duration,departureAt:data.fetchedAt};
@@ -787,7 +810,8 @@ export function initRouting({map,setRoadRoute,startDrive,startSimulation,openPan
   });
 
   async function compareTrip() {
-    if (!sdk || controller) return;
+    clearTimeout(comparisonTimer);
+    if (!sdk || controller || isNavigating()) return;
     const {start,end} = slots;
     const places = tripSlots().map(slot=>slot.place);
     if (places.some(place=>!place)) {
@@ -805,7 +829,7 @@ export function initRouting({map,setRoadRoute,startDrive,startSimulation,openPan
     status.textContent = '카카오모빌리티에서 경로를 비교하는 중…';
     try {
       const data = await requestRoute('/api/route-comparison',params,request.signal);
-      if (controller !== request) return;
+      if (controller !== request || isNavigating()) return;
       status.textContent = '지도에 표시할 경로를 선택해 주세요.';
       showOptions(data,routePreference());
     } catch (error) {
@@ -893,7 +917,8 @@ export function initRouting({map,setRoadRoute,startDrive,startSimulation,openPan
     }
     clearResults();
     const versions = endpoints.map(slot => slot.version);
-    const isCurrent = () => !waypoints.length && endpoints.every((slot,index) => slot.version === versions[index]);
+    const version = navigationVersion;
+    const isCurrent = () => version === navigationVersion && !waypoints.length && endpoints.every((slot,index) => slot.version === versions[index]);
     status.textContent = '프리셋의 출발지와 도착지를 찾는 중…';
 
     let places;
@@ -927,13 +952,20 @@ export function initRouting({map,setRoadRoute,startDrive,startSimulation,openPan
   });
   return {
     focusGps,prepareDeparture,
+    pauseComparison() {
+      navigationVersion++;
+      clearTimeout(comparisonTimer);
+      if (gpsPending) slots.start.version++;
+      departureRequest?.abort();
+      controller?.abort();
+      controller = null;
+      compare.disabled = !sdk;
+    },
     savedHome:()=>savedPlaces.home,
     chooseMapPlace(slot,place,{fromSearch = false} = {}) {
       if (fromSearch) changeHistory(entries => recordRecentSearch(entries,place));
       openPanel('route');
-      choosePlace(slots[slot],place,false);
-      const other = slots[slot === 'start' ? 'end' : 'start'];
-      (other.place ? compare : other.input).focus({preventScroll:true});
+      pickPlace(slots[slot],place,false);
     },
     async rerouteFrom(position,{passedWaypoints=0,waypoints:remaining,signal}={}) {
       if (!selectedRoute) throw Error('다시 계산할 경로가 없어요.');

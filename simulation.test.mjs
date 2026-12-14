@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createDrive, createPlaybackClock, sampleDrive} from './simulation.js';
+import {createDrive, createPlaybackClock, sampleDrive, exampleRoute} from './simulation.js';
+
+test('example speed stays realistic regardless of playback rate', () => {
+  const drive = createDrive(exampleRoute);
+  const kmh = drive.distanceMeters / drive.movingSeconds * 3.6;
+  assert.equal(Math.round(kmh),40);
+  assert.ok(kmh <= drive.exampleSpeedLimit);
+});
 
 const points = [{lat:36.33,lng:127.40}, {lat:36.33,lng:127.42}, {lat:36.33,lng:127.46}];
 

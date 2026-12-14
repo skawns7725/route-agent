@@ -2,7 +2,7 @@ import {metersBetween} from './gps-departure.mjs';
 
 export const exampleRoute = {
   name: '용운동 → 충남대',
-  durationSeconds: 88,
+  // Model the drive at the default 40 km/h. Playback rate controls wall time.
   exampleSpeedLimit: 80,
   points: [
     [36.328,127.453], [36.330,127.444], [36.337,127.438], [36.337,127.426],

@@ -97,6 +97,7 @@ navigationScreen.innerHTML = `
     <p class="navigation-trip" aria-label="남은 주행 요약" hidden>
       <strong data-guide-stats></strong><span data-guide-eta-row hidden> · <time></time> 도착</span>
     </p>
+    <div class="simulation-controls" hidden></div>
     <button type="button" data-navigation-voice aria-pressed="false">음성 꺼짐</button>
     <button type="button" data-navigation-exit>주행 종료</button>
   </div>`;
@@ -124,6 +125,7 @@ function showSpeed(speed) {
 function setNavigationMode(owner) {
   if (navigationOwner === owner) return;
   if (owner) {
+    routing.pauseComparison();
     microphone?.abort();
     explorationPanel = activePanel;
     explorationFocus = document.activeElement;
@@ -131,6 +133,7 @@ function setNavigationMode(owner) {
   }
   navigationOwner = owner;
   navigationScreen.hidden = !owner;
+  simulationControls.hidden = owner !== 'simulation';
   workspace.classList.toggle('navigation-mode',Boolean(owner));
   map.setNavigationMode(owner);
   showSpeed(null);
@@ -212,6 +215,9 @@ const navigation = {
   }
 };
 const simulation = initSimulation({map,openPanel,nextSignal,navigation});
+// Navigation mode hides the original playback dock. Keep its existing handlers.
+const simulationControls = navigationScreen.querySelector('.simulation-controls');
+simulationControls.append(el('playbackToggle'),el('playbackRestart'),playback.querySelector('.playback-speeds'));
 const driving = initDriving({
   map,openPanel,nextSignal,navigation,onSpeed:showSpeed,
   prepareDeparture:()=>routing.prepareDeparture(),
@@ -223,6 +229,7 @@ const driving = initDriving({
   rerouteFrom:(position,options)=>routing.rerouteFrom(position,options)
 });
 const routing = initRouting({
+  isNavigating:()=>Boolean(navigationOwner),
   map,openPanel,startDrive:driving.start,startSimulation:simulation.playRoadRoute,
   searchParking:destination=>placeSearch.searchParking(destination),
   routePreference:()=>settings.route,
